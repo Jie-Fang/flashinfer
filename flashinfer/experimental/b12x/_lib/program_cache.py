@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import functools
 import gc
+import logging
+import os
 import time
 import weakref
 from collections import namedtuple
@@ -250,16 +252,34 @@ def reclaim_device_memory(keep, *, stack_limit):
     kernels' largest local size: the state a preparation that launches only
     the retained programs reaches. `stack_limit` is None on a host device,
     where only the collection runs.
+
+    B12X_STACK_LIMIT_FROM_RETAINED=0 restores `stack_limit` alone. The largest
+    local size of a retained executable can belong to a kernel the workload
+    never launches, and the raised limit is then allocated for every resident
+    thread by the first launch of any kernel with a stack frame (2.7 GiB at
+    ~11.7 KiB per thread on a 156-SM RTX 6000D). The driver still grows the
+    stack when a kernel with a larger static requirement launches.
     """
     gc.collect()
     if stack_limit is None:
         return
     from cuda.bindings import runtime
 
-    limit = stack_limit
+    retained, largest = 0, None
     for program in keep:
         executable = _RESIDENT_PROGRAMS.get(program)
         if executable is not None:
-            limit = max(limit, _local_memory_bytes(executable))
+            local = _local_memory_bytes(executable)
+            if local > retained:
+                retained, largest = local, program
+    limit = stack_limit
+    if os.environ.get("B12X_STACK_LIMIT_FROM_RETAINED", "1") != "0":
+        limit = max(limit, retained)
+    if retained > stack_limit:
+        logging.getLogger("b12x.preparation").warning(
+            "b12x: retained kernels need up to %d B of local memory per thread "
+            "(stack limit before preparation %d B, now %d B; largest: %.160r)",
+            retained, stack_limit, limit, largest,
+        )
     for value in (0, limit):
         _check(runtime.cudaDeviceSetLimit(runtime.cudaLimit.cudaLimitStackSize, value))
