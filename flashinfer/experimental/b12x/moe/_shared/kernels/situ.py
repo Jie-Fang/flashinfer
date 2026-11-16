@@ -60,16 +60,28 @@ class MoEDynamicKernelSitu(MoEDynamicKernelBackend):
         swap_ab: bool = False,
         separate_w13_halves: bool = False,
         quant_recipe: str = "nvfp4",
+        nvfp4_inline_scales: bool = False,
         w4a8_repacked: bool = False,
+        w4a8_n64_repacked: bool = False,
+        w4a8_n64_tail: bool = False,
         trellis_bits: int | None = None,
         trellis_intermediate_hadamard: bool = False,
         direct_routing: bool = False,
+        external_route_plan: bool = False,
         work_source: str = "materialized_queue",
         materialize_intermediate: bool = False,
         swiglu_limit: float | None = None,
         swiglu_alpha: float | None = None,
         swiglu_beta: float | None = None,
+        mxfp6_fmt_a: str | None = None,
+        mxfp6_fmt_b: str | None = None,
+        w4a8_csf_inline: bool = False,
     ):
+        # Same keyword set as MoEDynamicKernelSilu: _get_dynamic_kernel passes
+        # the W4A8 N64 repack, external route plan and inline-scale flags to
+        # every activation wrapper, so a wrapper that drops one cannot build
+        # (K3's SiTU MoE under w4a8_mx failed with "unexpected keyword
+        # argument 'w4a8_n64_repacked'").
         super().__init__(
             sf_vec_size,
             mma_tiler_mn,
@@ -82,15 +94,22 @@ class MoEDynamicKernelSitu(MoEDynamicKernelBackend):
             swap_ab=swap_ab,
             separate_w13_halves=separate_w13_halves,
             quant_recipe=quant_recipe,
+            nvfp4_inline_scales=nvfp4_inline_scales,
             w4a8_repacked=w4a8_repacked,
+            w4a8_n64_repacked=w4a8_n64_repacked,
+            w4a8_n64_tail=w4a8_n64_tail,
             trellis_bits=trellis_bits,
             trellis_intermediate_hadamard=trellis_intermediate_hadamard,
             direct_routing=direct_routing,
+            external_route_plan=external_route_plan,
             work_source=work_source,
             materialize_intermediate=materialize_intermediate,
             swiglu_limit=swiglu_limit,
             swiglu_alpha=swiglu_alpha,
             swiglu_beta=swiglu_beta,
+            mxfp6_fmt_a=mxfp6_fmt_a,
+            mxfp6_fmt_b=mxfp6_fmt_b,
+            w4a8_csf_inline=w4a8_csf_inline,
         )
 
 
