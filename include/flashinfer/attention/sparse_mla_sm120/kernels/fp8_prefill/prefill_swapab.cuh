@@ -366,9 +366,13 @@ __global__ void __launch_bounds__(BLOCK_THREADS, 1)
         float wsc[2], si[2];
 #pragma unroll
         for (int ih = 0; ih < 2; ih++) {
-          const float pmax = smax[ih] * vsc_max;
+          // Floor the P scale as the SG/MG kernels do. When every weight in the tile
+          // is far below the running max (a sink key elsewhere), pmax is tiny but
+          // nonzero, FP8_MAX / pmax overflows to inf, and the tile's zero weights
+          // (masked slots, underflowed exp2) become 0 * inf = NaN in the output.
+          const float pmax = fmaxf(smax[ih] * vsc_max, 1e-10f);
           wsc[ih] = pmax * FP8_MAX_INV;
-          si[ih] = pmax > 0.f ? (FP8_MAX / pmax) : 0.f;
+          si[ih] = FP8_MAX / pmax;
         }
 
         uint32_t pq[CT::P_PASSES][CT::MTILES];
